@@ -9,14 +9,20 @@ A lightweight **role-based Leave & Attendance Management API** built with Go —
 ### 🧩 Local (Go)
 **Requirements:** Go 1.21+
 
+> ✅ **Local server runs on port 8081**
+
 ```bash
-go run ./cmd/server
+go run cmd/server/main.go
 ```
+
+You should see startup messages including: `🚀 Server listening on :8081`
+
+**Access the API:** http://localhost:8081
 
 **Optional env vars:**
 | Variable | Default | Description |
 |-----------|----------|-------------|
-| `SERVER_ADDR` | `:8080` | Server address |
+| `SERVER_ADDR` | `:8081` | Server address (set to `:8080` to use port 8080) |
 | `JWT_SECRET` | `dev-secret-change-me` | JWT signing secret |
 | `DB_PATH` | `app.db` | SQLite database file |
 
@@ -76,7 +82,7 @@ The API runs at 👉 **http://localhost:8080**
 ## 🧰 Postman Setup
 
 1. Create an **environment** named `Local`
-   - `base_url`: `http://localhost:8080`
+   - `base_url`: `http://localhost:8081` (for local server) or `http://localhost:8080` (for Docker)
    - `token`: *(leave empty initially)*
 
 2. In collection → Auth → Type: **Bearer Token**, Value: `{{token}}`
@@ -111,11 +117,57 @@ or manually delete `app.db` and restart.
 
 ---
 
+## 🔧 Troubleshooting
+
+### Port Conflict: Server Still Responds After Stopping
+
+If the health endpoint still works after stopping your local server, Docker might be running:
+
+**Check if Docker is running:**
+```powershell
+docker ps
+```
+
+**Stop Docker containers:**
+```powershell
+docker-compose down
+```
+
+**Check what's using port 8080:**
+```powershell
+netstat -ano | findstr :8080
+```
+
+**Kill a process on port 8080 (Windows):**
+```powershell
+# Find the PID from netstat, then:
+taskkill /PID <PID> /F
+```
+
+### Running Local vs Docker
+
+**Good news:** You can run both simultaneously!
+
+- **Docker:** Runs on port **8080** → http://localhost:8080 (uses Postgres)
+- **Local server:** Runs on port **8081** → http://localhost:8081 (uses SQLite)
+
+Both can run at the same time without conflicts. To use port 8080 for local server, set `SERVER_ADDR=:8080`
+
+### Server Not Showing Startup Messages
+
+If you don't see startup messages when running locally:
+1. Make sure you're running: `go run cmd/server/main.go`
+2. Check that no other process is using port 8081 (default local port)
+3. The server should show: `🚀 Server listening on :8081`
+
+---
+
 ## ✅ Quick Checklist
-- [ ] `curl http://localhost:8080/health` → `{"status":"ok"}`
-- [ ] Postman environment selected
+- [ ] `curl http://localhost:8080/health` → `{"status":"ok"}` (Docker)
+- [ ] `curl http://localhost:8081/health` → `{"status":"ok"}` (Local server)
+- [ ] Postman environment selected with correct base_url
 - [ ] Token auto-set after login
-- [ ] Docker containers running (`docker ps`)
+- [ ] Docker containers running (`docker ps`) or local server running (or both!)
 
 ---
 

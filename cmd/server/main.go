@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"os"
 
 	"postman-task2/internal/config"
 	"postman-task2/internal/database"
@@ -12,19 +15,56 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// printLog ensures immediate output visibility by writing to stderr and flushing
+func printLog(msg string) {
+	fmt.Fprintln(os.Stderr, msg)
+	os.Stderr.Sync()
+}
+
+// checkPortAvailable checks if a port is available
+func checkPortAvailable(addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("port %s is already in use - stop the other process first", addr)
+	}
+	ln.Close()
+	return nil
+}
+
 func main() {
-	// Load configuration and init DB
+	// Use unbuffered output for immediate visibility
+	printLog("Starting server...")
+
+	// Load configuration
+	printLog("Loading configuration...")
 	cfg := config.Load()
+	printLog(fmt.Sprintf("Server address: %s", cfg.ServerAddress))
+
+	// Check port availability FIRST (before doing expensive initialization)
+	printLog(fmt.Sprintf("Checking if port %s is available...", cfg.ServerAddress))
+	if err := checkPortAvailable(cfg.ServerAddress); err != nil {
+		printLog(fmt.Sprintf("ERROR: %v", err))
+		printLog(fmt.Sprintf("Tip: Run 'netstat -ano | findstr %s' to find what's using the port", cfg.ServerAddress))
+		printLog("Then run 'taskkill /PID <PID> /F' to stop the process")
+		log.Fatalf("port unavailable: %v", err)
+	}
+	printLog("Port is available ✓")
+
+	printLog("Initializing database...")
 	db, err := database.Init(cfg)
 	if err != nil {
+		printLog(fmt.Sprintf("ERROR: failed to init database: %v", err))
 		log.Fatalf("failed to init database: %v", err)
 	}
+	printLog("Database initialized successfully")
 
 	r := gin.Default()
 	// Do not trust any proxies by default (removes Gin proxy warning)
 	if err := r.SetTrustedProxies(nil); err != nil {
+		printLog(fmt.Sprintf("ERROR: failed to set trusted proxies: %v", err))
 		log.Fatalf("failed to set trusted proxies: %v", err)
 	}
+	printLog("Setting up routes...")
 
 	// Health
 	r.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
@@ -96,7 +136,21 @@ func main() {
 		}
 	}
 
-	if err := r.Run(cfg.ServerAddress); err != nil {
+	printLog("Routes configured")
+
+	// Create HTTP server
+	srv := &http.Server{
+		Addr:    cfg.ServerAddress,
+		Handler: r,
+	}
+
+	// Log startup message
+	startMsg := fmt.Sprintf("🚀 Server listening on %s", cfg.ServerAddress)
+	printLog(startMsg)
+
+	// Start server (blocking call)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		printLog(fmt.Sprintf("ERROR: server failed: %v", err))
 		log.Fatalf("server failed: %v", err)
 	}
 }
